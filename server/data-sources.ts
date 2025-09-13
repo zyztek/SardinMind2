@@ -1,10 +1,20 @@
 import storage from './storage';
+import type MaritimeWebSocketService from './websocket';
 
 /**
  * Maritime Data Sources Service  
  * Integrates with real-world maritime data APIs for weather, vessel tracking, and navigation
  */
 class DataSourcesService {
+  private wsService?: MaritimeWebSocketService;
+
+  /**
+   * Set the WebSocket service for real-time broadcasts
+   */
+  setWebSocketService(wsService: MaritimeWebSocketService): void {
+    this.wsService = wsService;
+  }
+
   /**
    * Simple retry mechanism with exponential backoff
    */
@@ -88,6 +98,11 @@ class DataSourcesService {
       
       // Store in database
       await storage.addWeatherData(transformedData);
+      
+      // Broadcast weather update via WebSocket
+      if (this.wsService) {
+        this.wsService.broadcastWeatherUpdate(transformedData);
+      }
       
       return transformedData;
 
@@ -242,6 +257,11 @@ class DataSourcesService {
       // Store the initial position to fix tracking/history
       await storage.addVesselPosition(initialPosition);
       
+      // Broadcast initial position via WebSocket
+      if (this.wsService) {
+        this.wsService.broadcastVesselUpdate(vesselId, initialPosition);
+      }
+      
       return initialPosition;
     }
 
@@ -278,6 +298,11 @@ class DataSourcesService {
 
     // Store the new position
     await storage.addVesselPosition(newPosition);
+    
+    // Broadcast position update via WebSocket
+    if (this.wsService) {
+      this.wsService.broadcastVesselUpdate(vesselId, newPosition);
+    }
     
     return newPosition;
   }
@@ -318,6 +343,11 @@ class DataSourcesService {
 
       // Store telemetry data
       await storage.addVesselTelemetry(telemetryData);
+      
+      // Broadcast telemetry update via WebSocket
+      if (this.wsService) {
+        this.wsService.broadcastTelemetryUpdate(vesselId, telemetryData);
+      }
       
       return telemetryData;
       
