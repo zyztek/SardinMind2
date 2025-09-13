@@ -65,8 +65,13 @@ class MaritimeWebSocketService {
         return false;
       }
 
-      // Strictly verify JWT token - any failure rejects connection
-      jwt.verify(token, secret);
+      // Strictly verify JWT token with security constraints - any failure rejects connection
+      jwt.verify(token, secret, {
+        algorithms: ['HS256'],
+        issuer: 'sardin-sea-mind',
+        audience: 'maritime-intelligence',
+        clockTolerance: 10 // Allow 10 second clock skew
+      });
       return true;
     } catch (error) {
       console.log('WebSocket connection rejected: Invalid or malformed authentication token', error);
@@ -98,7 +103,12 @@ class MaritimeWebSocketService {
 
         let decoded: any;
         try {
-          decoded = jwt.verify(token, secret);
+          decoded = jwt.verify(token, secret, {
+            algorithms: ['HS256'],
+            issuer: 'sardin-sea-mind',
+            audience: 'maritime-intelligence',
+            clockTolerance: 10 // Allow 10 second clock skew
+          });
         } catch (error) {
           console.error('SECURITY ERROR: Invalid token in connection handler:', error);
           ws.close(1008, 'Invalid authentication token');

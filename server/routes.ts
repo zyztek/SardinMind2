@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import jwt from "jsonwebtoken";
 import storage from "./storage";
 import aiService from "./ai-service";
 import dataSourcesService from "./data-sources";
@@ -38,19 +39,60 @@ const validate = (schema: z.ZodSchema) => (req: any, res: any, next: any) => {
 
 // Authentication middleware
 const authenticate = (req: any, res: any, next: any) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({
+        success: false,
+        error: 'Unauthorized',
+        message: 'Missing or invalid authentication token'
+      });
+    }
+    
+    const token = authHeader.split(' ')[1];
+    const secret = process.env.SESSION_SECRET;
+    if (!secret) {
+      console.error('SECURITY ERROR: SESSION_SECRET environment variable not set');
+      return res.status(500).json({
+        success: false,
+        error: 'Server configuration error'
+      });
+    }
+    
+    // Verify JWT token with strict security constraints
+    const decoded = jwt.verify(token, secret, {
+      algorithms: ['HS256'],
+      issuer: 'sardin-sea-mind',
+      audience: 'maritime-intelligence',
+      clockTolerance: 10 // Allow 10 second clock skew
+    }) as any;
+    
+    // Validate required claims
+    if (!decoded.userId || !decoded.username) {
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid token claims'
+      });
+    }
+    
+    req.userId = decoded.userId;
+    req.username = decoded.username;
+    next();
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid authentication token',
+        message: error.message
+      });
+    }
+    
+    console.error('Authentication error:', error);
+    return res.status(500).json({
       success: false,
-      error: 'Unauthorized',
-      message: 'Missing or invalid authentication token'
+      error: 'Authentication failed'
     });
   }
-  
-  // Extract user ID from token (simplified - in production use JWT)
-  const userId = authHeader.split(' ')[1];
-  req.userId = userId;
-  next();
 };
 
 // Remove password from user responses
@@ -74,15 +116,102 @@ router.post("/api/auth/login", validate(z.object({
     });
   }
   
-  // In production, generate a proper JWT token
-  const token = user.id; // Simplified token
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    console.error('SECURITY ERROR: SESSION_SECRET environment variable not set');
+    return res.status(500).json({
+      success: false,
+      error: 'Server configuration error'
+    });
+  }
+  
+  // Generate proper JWT token with expiry and user claims (compatible with WebSocket)
+  const tokenPayload = {
+    userId: user.id,
+    username: user.username,
+    role: user.role || 'user',
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 24 hours
+  };
+  
+  const token = jwt.sign(tokenPayload, secret, {
+    algorithm: 'HS256',
+    issuer: 'sardin-sea-mind',
+    audience: 'maritime-intelligence'
+  });
   
   res.json({ 
     success: true, 
     data: { 
       token, 
-      user: sanitizeUser(user) 
+      user: sanitizeUser(user),
+      expiresIn: '24h'
     } 
+  });
+}));
+
+// Token refresh endpoint
+router.post("/api/auth/refresh", authenticate, asyncHandler(async (req: any, res: any) => {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    console.error('SECURITY ERROR: SESSION_SECRET environment variable not set');
+    return res.status(500).json({
+      success: false,
+      error: 'Server configuration error'
+    });
+  }
+
+  // Get user info from authenticated request
+  const user = await storage.getUserById(req.userId);
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      error: 'User not found'
+    });
+  }
+
+  // Generate new JWT token with fresh expiry
+  const tokenPayload = {
+    userId: user.id,
+    username: user.username,
+    role: user.role || 'user',
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 24 hours
+  };
+
+  const token = jwt.sign(tokenPayload, secret, {
+    algorithm: 'HS256',
+    issuer: 'sardin-sea-mind',
+    audience: 'maritime-intelligence'
+  });
+
+  res.json({
+    success: true,
+    data: {
+      token,
+      user: sanitizeUser(user),
+      expiresIn: '24h'
+    }
+  });
+}));
+
+// Token validation endpoint
+router.get("/api/auth/validate", authenticate, asyncHandler(async (req: any, res: any) => {
+  const user = await storage.getUserById(req.userId);
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      error: 'User not found'
+    });
+  }
+
+  res.json({
+    success: true,
+    data: {
+      valid: true,
+      user: sanitizeUser(user),
+      username: req.username
+    }
   });
 }));
 
