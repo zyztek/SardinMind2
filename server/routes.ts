@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import storage from "./storage";
+import aiService from "./ai-service";
 import { 
   insertUserSchema,
   insertVesselSchema,
@@ -376,6 +377,83 @@ router.get("/api/dashboard/:vesselId", authenticate, asyncHandler(async (req: an
     res.status(500).json({ 
       success: false, 
       error: "Failed to fetch dashboard data" 
+    });
+  }
+}));
+
+// ===== AI SERVICE STATUS =====
+router.get("/api/ai/status", asyncHandler(async (req: any, res: any) => {
+  const status = aiService.getServiceStatus();
+  res.json({ success: true, data: status });
+}));
+
+// ===== AI MARITIME INTELLIGENCE =====
+router.get("/api/ai/fishing-analysis/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const analysis = await aiService.generateFishingZoneAnalysis(req.params.vesselId);
+    res.json({ success: true, data: analysis });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "AI analysis failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.get("/api/ai/weather-analysis/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const analysis = await aiService.generateWeatherAnalysis(req.params.vesselId);
+    res.json({ success: true, data: analysis });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Weather analysis failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.get("/api/ai/fuel-optimization/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const analysis = await aiService.generateFuelOptimization(req.params.vesselId);
+    res.json({ success: true, data: analysis });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Fuel optimization failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.get("/api/ai/maritime-intelligence/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const intelligence = await aiService.generateMaritimeIntelligence(req.params.vesselId);
+    res.json({ success: true, data: intelligence });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Maritime intelligence failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.get("/api/ai/validate", asyncHandler(async (req: any, res: any) => {
+  try {
+    const operational = await aiService.validateService();
+    const status = aiService.getServiceStatus();
+    res.json({ 
+      success: true, 
+      operational, 
+      ...status
+    });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "AI validation failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
     });
   }
 }));
