@@ -1,0 +1,114 @@
+{
+  "name": "SARDIN-AI Maritime Intelligence",
+  "short_name": "SARDIN-AI",
+  "description": "Professional-grade maritime navigation, vessel tracking, and AI-powered fishing insights for maritime operations",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1a365d",
+  "orientation": "any",
+  "scope": "/",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["navigation", "productivity", "business"],
+  "screenshots": [
+    {
+      "src": "/icons/screenshot-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Maritime Dashboard Mobile View"
+    },
+    {
+      "src": "/icons/screenshot-desktop.png", 
+      "sizes": "1920x1080",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Maritime Dashboard Desktop View"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192x192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512x512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Vessel Tracking",
+      "short_name": "Tracking",
+      "description": "View real-time vessel positions and routes",
+      "url": "/?view=tracking",
+      "icons": [
+        {
+          "src": "/icons/shortcut-tracking.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Weather Dashboard",
+      "short_name": "Weather",
+      "description": "Maritime weather conditions and forecasts",
+      "url": "/?view=weather",
+      "icons": [
+        {
+          "src": "/icons/shortcut-weather.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "AI Insights",
+      "short_name": "AI",
+      "description": "AI-powered maritime intelligence and recommendations",
+      "url": "/?view=ai",
+      "icons": [
+        {
+          "src": "/icons/shortcut-ai.png",
+          "sizes": "192x192", 
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "route_file",
+          "accept": [".gpx", ".kml", ".json"]
+        }
+      ]
+    }
+  },
+  "prefer_related_applications": false,
+  "edge_side_panel": {
+    "preferred_width": 400
+  }
+}
