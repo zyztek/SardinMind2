@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { createServer } from "http";
 import routes from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import dataSourcesService from "./data-sources";
 
 const app = express();
 app.use(express.json());
@@ -79,7 +80,22 @@ app.use((req, res, next) => {
     port,
     host: "0.0.0.0",
     reusePort: true,
-  }, () => {
+  }, async () => {
     log(`serving on port ${port}`);
+    
+    // Initialize maritime data simulation if enabled
+    const enableSimulation = process.env.ENABLE_SIMULATION !== 'false'; // Default to enabled
+    if (enableSimulation) {
+      try {
+        log('Initializing maritime data simulation...');
+        await dataSourcesService.initializeSampleVessels();
+        await dataSourcesService.startRealTimeSimulation();
+        log('Maritime data simulation initialized successfully');
+      } catch (error) {
+        console.error('Failed to initialize maritime simulation:', error);
+      }
+    } else {
+      log('Maritime data simulation disabled by ENABLE_SIMULATION environment variable');
+    }
   });
 })();

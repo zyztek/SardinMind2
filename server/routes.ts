@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import storage from "./storage";
 import aiService from "./ai-service";
+import dataSourcesService from "./data-sources";
 import { 
   insertUserSchema,
   insertVesselSchema,
@@ -453,6 +454,82 @@ router.get("/api/ai/validate", asyncHandler(async (req: any, res: any) => {
     res.status(500).json({ 
       success: false, 
       error: "AI validation failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+// ===== REAL DATA SOURCES =====
+router.get("/api/data-sources/weather", asyncHandler(async (req: any, res: any) => {
+  const lat = parseFloat(req.query.lat as string);
+  const lng = parseFloat(req.query.lng as string);
+  
+  if (isNaN(lat) || isNaN(lng)) {
+    return res.status(400).json({ 
+      success: false, 
+      error: "Valid latitude and longitude required" 
+    });
+  }
+  
+  try {
+    const weatherData = await dataSourcesService.fetchWeatherData(lat, lng);
+    res.json({ success: true, data: weatherData });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Weather data fetch failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.post("/api/data-sources/vessel-position/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const positionData = await dataSourcesService.fetchVesselPositions(req.params.vesselId);
+    res.json({ success: true, data: positionData });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Vessel position update failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.post("/api/data-sources/vessel-telemetry/:vesselId", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    const telemetryData = await dataSourcesService.generateVesselTelemetry(req.params.vesselId);
+    res.json({ success: true, data: telemetryData });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Vessel telemetry update failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.post("/api/data-sources/initialize-sample-data", authenticate, asyncHandler(async (req: any, res: any) => {
+  try {
+    await dataSourcesService.initializeSampleVessels();
+    res.json({ success: true, message: "Sample vessels initialized" });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Sample data initialization failed", 
+      message: error instanceof Error ? error.message : "Unknown error"
+    });
+  }
+}));
+
+router.get("/api/data-sources/validate", asyncHandler(async (req: any, res: any) => {
+  try {
+    const status = await dataSourcesService.validateDataSources();
+    res.json({ success: true, data: status });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false, 
+      error: "Data sources validation failed", 
       message: error instanceof Error ? error.message : "Unknown error"
     });
   }
