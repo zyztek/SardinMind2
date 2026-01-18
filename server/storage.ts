@@ -1,315 +1,224 @@
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { eq, desc, and, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { 
-  users, 
-  vessels,
-  vesselPositions,
-  vesselTelemetry,
-  routes,
-  weatherData,
-  aiInsights,
-  systemAlerts,
-  fishingActivities,
-  type InsertUser,
-  type User,
-  type InsertVessel,
-  type Vessel,
-  type InsertVesselPosition,
-  type VesselPosition,
-  type InsertVesselTelemetry,
-  type VesselTelemetry,
-  type InsertRoute,
-  type Route,
-  type InsertWeatherData,
-  type WeatherData,
-  type InsertAiInsight,
-  type AiInsight,
-  type InsertSystemAlert,
-  type SystemAlert,
-  type InsertFishingActivity,
-  type FishingActivity
+  users, vessels, vesselPositions, vesselTelemetry, routes, 
+  weatherData, aiInsights, systemAlerts, fishingActivities,
+  type User, type InsertUser, type Vessel, type InsertVessel,
+  type VesselPosition, type InsertVesselPosition,
+  type VesselTelemetry, type InsertVesselTelemetry,
+  type Route, type InsertRoute, type WeatherData, type InsertWeatherData,
+  type AiInsight, type InsertAiInsight, type SystemAlert, type InsertSystemAlert,
+  type FishingActivity, type InsertFishingActivity
 } from "@shared/schema";
 
-class DatabaseStorage {
-  private db: ReturnType<typeof drizzle>;
+export interface IStorage {
+  getUser(id: number): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  getVessel(id: number): Promise<Vessel | undefined>;
+  getAllVessels(): Promise<Vessel[]>;
+  createVessel(vessel: InsertVessel): Promise<Vessel>;
+  getLatestPosition(vesselId: number): Promise<VesselPosition | undefined>;
+  addPosition(position: InsertVesselPosition): Promise<VesselPosition>;
+  getLatestTelemetry(vesselId: number): Promise<VesselTelemetry | undefined>;
+  addTelemetry(telemetry: InsertVesselTelemetry): Promise<VesselTelemetry>;
+  getAiInsights(): Promise<AiInsight[]>;
+  createAiInsight(insight: InsertAiInsight): Promise<AiInsight>;
+  getAlerts(): Promise<SystemAlert[]>;
+  createAlert(alert: InsertSystemAlert): Promise<SystemAlert>;
+  authenticateUser(username: string, password: string): Promise<User | null>;
+}
+
+export class MemStorage implements IStorage {
+  private users: Map<number, User>;
+  private vessels: Map<number, Vessel>;
+  private positions: Map<number, VesselPosition>;
+  private telemetry: Map<number, VesselTelemetry>;
+  private insights: Map<number, AiInsight>;
+  private alerts: Map<number, SystemAlert>;
+  private currentId: number;
 
   constructor() {
-    if (!process.env.DATABASE_URL) {
-      throw new Error('DATABASE_URL environment variable is required');
-    }
-    
-    try {
-      const connection = postgres(process.env.DATABASE_URL);
-      this.db = drizzle(connection);
-    } catch (error) {
-      console.error('Failed to connect to database:', error);
-      throw new Error('Database connection failed');
-    }
+    this.users = new Map();
+    this.vessels = new Map();
+    this.positions = new Map();
+    this.telemetry = new Map();
+    this.insights = new Map();
+    this.alerts = new Map();
+    this.currentId = 1;
+    this.seed();
   }
 
-  // User management
-  async createUser(user: InsertUser): Promise<User> {
-    // Hash password before storing
-    const hashedPassword = await bcrypt.hash(user.password, 10);
-    const userWithHashedPassword = { ...user, password: hashedPassword };
-    
-    const [newUser] = await this.db.insert(users).values(userWithHashedPassword).returning();
-    return newUser;
-  }
+  private seed() {
+    const vesselId = this.currentId++;
+    this.vessels.set(vesselId, {
+      id: vesselId,
+      name: "SARDIN ALPHA",
+      type: "Fishing Trawler",
+      status: "active",
+      speed: 12.5,
+      heading: 45,
+      fuelLevel: 78,
+      batteryLevel: 92,
+      updatedAt: new Date()
+    });
 
-  async verifyPassword(plainPassword: string, hashedPassword: string): Promise<boolean> {
-    return bcrypt.compare(plainPassword, hashedPassword);
+    const insightId = this.currentId++;
+    this.insights.set(insightId, {
+      id: insightId,
+      vesselId,
+      title: "Optimized Fishing Zone",
+      type: "fishing",
+      description: "Surface temp and currents indicate high tuna density in Sector B-12.",
+      recommendation: "Adjust course to 42.3N, 70.1W",
+      confidence: 0.85,
+      status: "active",
+      createdAt: new Date()
+    });
+
+    const alertId = this.currentId++;
+    this.alerts.set(alertId, {
+      id: alertId,
+      vesselId,
+      type: "warning",
+      severity: "warning",
+      message: "Strong swells predicted in the next 2 hours.",
+      acknowledged: false,
+      acknowledgedBy: null,
+      acknowledgedAt: null,
+      createdAt: new Date()
+    });
   }
 
   async authenticateUser(username: string, password: string): Promise<User | null> {
     const user = await this.getUserByUsername(username);
-    if (!user) {
-      return null;
-    }
-    
-    const isValidPassword = await this.verifyPassword(password, user.password);
-    return isValidPassword ? user : null;
+    if (!user) return null;
+    const isValid = await bcrypt.compare(password, user.password);
+    return isValid ? user : null;
+  }
+
+  async getUser(id: number): Promise<User | undefined> {
+    return this.users.get(id);
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    const user = await this.db.select().from(users).where(eq(users.username, username)).limit(1);
-    return user[0];
+    return Array.from(this.users.values()).find(u => u.username === username);
   }
 
-  async getUserById(id: string): Promise<User | undefined> {
-    const user = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
-    return user[0];
+  async createUser(user: InsertUser): Promise<User> {
+    const id = this.currentId++;
+    const newUser: User = { 
+      ...user, 
+      id, 
+      role: user.role || "user", 
+      createdAt: new Date() 
+    };
+    this.users.set(id, newUser);
+    return newUser;
   }
 
-  // Vessel management
-  async createVessel(vessel: InsertVessel): Promise<Vessel> {
-    const [newVessel] = await this.db.insert(vessels).values(vessel).returning();
-    return newVessel;
+  async getVessel(id: number): Promise<Vessel | undefined> {
+    return this.vessels.get(id);
   }
 
   async getAllVessels(): Promise<Vessel[]> {
-    return await this.db.select().from(vessels).where(eq(vessels.status, "active"));
+    return Array.from(this.vessels.values());
   }
 
-  async getVesselById(id: string): Promise<Vessel | undefined> {
-    const vessel = await this.db.select().from(vessels).where(eq(vessels.id, id)).limit(1);
-    return vessel[0];
+  async createVessel(vessel: InsertVessel): Promise<Vessel> {
+    const id = this.currentId++;
+    const newVessel: Vessel = { 
+      ...vessel, 
+      id, 
+      status: vessel.status || "active",
+      speed: vessel.speed || 0,
+      heading: vessel.heading || 0,
+      fuelLevel: vessel.fuelLevel || 100,
+      batteryLevel: vessel.batteryLevel || 100,
+      updatedAt: new Date() 
+    };
+    this.vessels.set(id, newVessel);
+    return newVessel;
   }
 
-  async updateVessel(id: string, updates: Partial<InsertVessel>): Promise<Vessel | undefined> {
-    const [updated] = await this.db.update(vessels)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(eq(vessels.id, id))
-      .returning();
-    return updated;
+  async getLatestPosition(vesselId: number): Promise<VesselPosition | undefined> {
+    return Array.from(this.positions.values())
+      .filter(p => p.vesselId === vesselId)
+      .sort((a, b) => b.timestamp!.getTime() - a.timestamp!.getTime())[0];
   }
 
-  // Vessel positions and tracking
-  async addVesselPosition(position: InsertVesselPosition): Promise<VesselPosition> {
-    const [newPosition] = await this.db.insert(vesselPositions).values(position).returning();
-    return newPosition;
+  async addPosition(position: InsertVesselPosition): Promise<VesselPosition> {
+    const id = this.currentId++;
+    const newPos: VesselPosition = { 
+      ...position, 
+      id, 
+      vesselId: position.vesselId || null,
+      timestamp: new Date() 
+    };
+    this.positions.set(id, newPos);
+    return newPos;
   }
 
-  async getLatestVesselPosition(vesselId: string): Promise<VesselPosition | undefined> {
-    const position = await this.db.select()
-      .from(vesselPositions)
-      .where(eq(vesselPositions.vesselId, vesselId))
-      .orderBy(desc(vesselPositions.timestamp))
-      .limit(1);
-    return position[0];
+  async getLatestTelemetry(vesselId: number): Promise<VesselTelemetry | undefined> {
+    return Array.from(this.telemetry.values())
+      .filter(t => t.vesselId === vesselId)
+      .sort((a, b) => b.timestamp!.getTime() - a.timestamp!.getTime())[0];
   }
 
-  async getVesselPositionHistory(vesselId: string, hours = 24): Promise<VesselPosition[]> {
-    const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    return await this.db.select()
-      .from(vesselPositions)
-      .where(and(
-        eq(vesselPositions.vesselId, vesselId),
-        sql`${vesselPositions.timestamp} >= ${since}`
-      ))
-      .orderBy(desc(vesselPositions.timestamp));
+  async addTelemetry(telemetry: InsertVesselTelemetry): Promise<VesselTelemetry> {
+    const id = this.currentId++;
+    const newTel: VesselTelemetry = { 
+      ...telemetry, 
+      id, 
+      vesselId: telemetry.vesselId || null,
+      engineRpm: telemetry.engineRpm || null,
+      coolantTemp: telemetry.coolantTemp || null,
+      oilPressure: telemetry.oilPressure || null,
+      vibration: telemetry.vibration || null,
+      timestamp: new Date() 
+    };
+    this.telemetry.set(id, newTel);
+    return newTel;
   }
 
-  // Vessel telemetry
-  async addVesselTelemetry(telemetry: InsertVesselTelemetry): Promise<VesselTelemetry> {
-    const [newTelemetry] = await this.db.insert(vesselTelemetry).values(telemetry).returning();
-    return newTelemetry;
+  async getAiInsights(): Promise<AiInsight[]> {
+    return Array.from(this.insights.values()).sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
   }
 
-  async getLatestVesselTelemetry(vesselId: string): Promise<VesselTelemetry | undefined> {
-    const telemetry = await this.db.select()
-      .from(vesselTelemetry)
-      .where(eq(vesselTelemetry.vesselId, vesselId))
-      .orderBy(desc(vesselTelemetry.timestamp))
-      .limit(1);
-    return telemetry[0];
-  }
-
-  async getVesselTelemetryHistory(vesselId: string, hours = 24): Promise<VesselTelemetry[]> {
-    const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    return await this.db.select()
-      .from(vesselTelemetry)
-      .where(and(
-        eq(vesselTelemetry.vesselId, vesselId),
-        sql`${vesselTelemetry.timestamp} >= ${since}`
-      ))
-      .orderBy(desc(vesselTelemetry.timestamp));
-  }
-
-  // Routes and navigation
-  async createRoute(route: InsertRoute): Promise<Route> {
-    const [newRoute] = await this.db.insert(routes).values([route]).returning();
-    return newRoute;
-  }
-
-  async getVesselRoutes(vesselId: string): Promise<Route[]> {
-    return await this.db.select()
-      .from(routes)
-      .where(eq(routes.vesselId, vesselId))
-      .orderBy(desc(routes.createdAt));
-  }
-
-  async getActiveRoute(vesselId: string): Promise<Route | undefined> {
-    const route = await this.db.select()
-      .from(routes)
-      .where(and(
-        eq(routes.vesselId, vesselId),
-        eq(routes.status, "active")
-      ))
-      .limit(1);
-    return route[0];
-  }
-
-  async updateRouteStatus(routeId: string, status: string): Promise<Route | undefined> {
-    const updates: any = { status };
-    if (status === "active") updates.startedAt = new Date();
-    if (status === "completed") updates.completedAt = new Date();
-
-    const [updated] = await this.db.update(routes)
-      .set(updates)
-      .where(eq(routes.id, routeId))
-      .returning();
-    return updated;
-  }
-
-  // Weather data
-  async addWeatherData(weather: InsertWeatherData): Promise<WeatherData> {
-    const [newWeather] = await this.db.insert(weatherData).values([weather]).returning();
-    return newWeather;
-  }
-
-  async getWeatherAtLocation(lat: number, lng: number, radiusKm = 50): Promise<WeatherData[]> {
-    // Using Haversine formula for geospatial query
-    return await this.db.select()
-      .from(weatherData)
-      .where(
-        sql`(
-          6371 * acos(
-            cos(radians(${lat})) * 
-            cos(radians(${weatherData.latitude})) * 
-            cos(radians(${weatherData.longitude}) - radians(${lng})) + 
-            sin(radians(${lat})) * 
-            sin(radians(${weatherData.latitude}))
-          )
-        ) <= ${radiusKm}`
-      )
-      .orderBy(desc(weatherData.timestamp))
-      .limit(10);
-  }
-
-  // AI Insights
   async createAiInsight(insight: InsertAiInsight): Promise<AiInsight> {
-    const [newInsight] = await this.db.insert(aiInsights).values(insight).returning();
+    const id = this.currentId++;
+    const newInsight: AiInsight = { 
+      ...insight, 
+      id, 
+      vesselId: insight.vesselId || null,
+      status: insight.status || "active",
+      recommendation: insight.recommendation || null,
+      confidence: insight.confidence || 0,
+      createdAt: new Date() 
+    };
+    this.insights.set(id, newInsight);
     return newInsight;
   }
 
-  async getActiveAiInsights(vesselId?: string): Promise<AiInsight[]> {
-    const conditions = [eq(aiInsights.status, "active")];
-    if (vesselId) conditions.push(eq(aiInsights.vesselId, vesselId));
-    
-    return await this.db.select()
-      .from(aiInsights)
-      .where(and(...conditions))
-      .orderBy(desc(aiInsights.createdAt));
+  async getAlerts(): Promise<SystemAlert[]> {
+    return Array.from(this.alerts.values()).sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
   }
 
-  async updateAiInsightStatus(insightId: string, status: string): Promise<AiInsight | undefined> {
-    const [updated] = await this.db.update(aiInsights)
-      .set({ status })
-      .where(eq(aiInsights.id, insightId))
-      .returning();
-    return updated;
-  }
-
-  // System alerts
-  async createSystemAlert(alert: InsertSystemAlert): Promise<SystemAlert> {
-    const [newAlert] = await this.db.insert(systemAlerts).values(alert).returning();
+  async createAlert(alert: InsertSystemAlert): Promise<SystemAlert> {
+    const id = this.currentId++;
+    const newAlert: SystemAlert = { 
+      ...alert, 
+      id, 
+      vesselId: alert.vesselId || null,
+      severity: alert.severity || "info",
+      acknowledged: alert.acknowledged || false,
+      acknowledgedBy: alert.acknowledgedBy || null,
+      acknowledgedAt: alert.acknowledgedAt || null,
+      createdAt: new Date() 
+    };
+    this.alerts.set(id, newAlert);
     return newAlert;
-  }
-
-  async getUnacknowledgedAlerts(vesselId?: string): Promise<SystemAlert[]> {
-    const conditions = [eq(systemAlerts.acknowledged, false)];
-    if (vesselId) conditions.push(eq(systemAlerts.vesselId, vesselId));
-
-    return await this.db.select()
-      .from(systemAlerts)
-      .where(and(...conditions))
-      .orderBy(desc(systemAlerts.createdAt));
-  }
-
-  async acknowledgeAlert(alertId: string, userId: string): Promise<SystemAlert | undefined> {
-    const [updated] = await this.db.update(systemAlerts)
-      .set({ 
-        acknowledged: true, 
-        acknowledgedBy: userId, 
-        acknowledgedAt: new Date() 
-      })
-      .where(eq(systemAlerts.id, alertId))
-      .returning();
-    return updated;
-  }
-
-  // Fishing activities
-  async createFishingActivity(activity: InsertFishingActivity): Promise<FishingActivity> {
-    const [newActivity] = await this.db.insert(fishingActivities).values(activity).returning();
-    return newActivity;
-  }
-
-  async getVesselFishingActivities(vesselId: string, days = 30): Promise<FishingActivity[]> {
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    return await this.db.select()
-      .from(fishingActivities)
-      .where(and(
-        eq(fishingActivities.vesselId, vesselId),
-        sql`${fishingActivities.startedAt} >= ${since}`
-      ))
-      .orderBy(desc(fishingActivities.startedAt));
-  }
-
-  async getFishingStatsBySpecies(vesselId: string, days = 30): Promise<any[]> {
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    const stats = await this.db.select({
-      species: fishingActivities.species,
-      totalCatch: sql<number>`sum(${fishingActivities.catchQuantity})`,
-      tripCount: sql<number>`count(*)`,
-      avgDepth: sql<number>`avg(${fishingActivities.depth})`
-    })
-    .from(fishingActivities)
-    .where(and(
-      eq(fishingActivities.vesselId, vesselId),
-      sql`${fishingActivities.startedAt} >= ${since}`
-    ))
-    .groupBy(fishingActivities.species);
-    
-    return stats;
   }
 }
 
-// Create singleton instance
-const storage = new DatabaseStorage();
+export const storage = new MemStorage();
 export default storage;
-
-// Export for testing
-export { DatabaseStorage };

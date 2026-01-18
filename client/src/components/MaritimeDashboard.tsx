@@ -62,7 +62,7 @@ export function MaritimeDashboard({ className }: MaritimeDashboardProps) {
     id: a.id,
     type: a.type,
     message: a.message,
-    time: formatDistanceToNow(new Date(a.createdAt)) + ' ago',
+    time: formatDistanceToNow(new Date(a.createdAt || Date.now())) + ' ago',
     severity: a.severity
   })) || [];
   
@@ -260,7 +260,7 @@ export function MaritimeDashboard({ className }: MaritimeDashboardProps) {
                 <CardContent className="space-y-4 text-center">
                   <div className="text-4xl font-black text-green-500">STABLE</div>
                   <p className="text-xs text-muted-foreground">FAVORABLE CONDITIONS</p>
-                  <p className="text-[10px] leading-relaxed">Wave height < 1.5m for next 18h. Safe for all deck operations and transport.</p>
+                  <p className="text-[10px] leading-relaxed">Wave height &lt; 1.5m for next 18h. Safe for all deck operations and transport.</p>
                 </CardContent>
               </Card>
 
@@ -273,7 +273,7 @@ export function MaritimeDashboard({ className }: MaritimeDashboardProps) {
                 <CardContent className="space-y-4 text-center">
                   <div className="text-4xl font-black text-blue-500">EXCELLENT</div>
                   <p className="text-xs text-muted-foreground">LOW DRIFT COEFFICIENT</p>
-                  <p className="text-[10px] leading-relaxed">Estimated drift < 0.2nm/h. Anchor watch (Feature #5) calibrated and active.</p>
+                  <p className="text-[10px] leading-relaxed">Estimated drift &lt; 0.2nm/h. Anchor watch (Feature #5) calibrated and active.</p>
                 </CardContent>
               </Card>
             </div>
